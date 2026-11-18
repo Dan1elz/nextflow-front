@@ -120,7 +120,8 @@ function LineRow({
         <span className="col-span-2 text-sm font-medium sm:col-span-1 sm:pt-2">
           {variantLabel ?? "Quantidade e custo"}
         </span>
-        <Field data-invalid={!!qtyError}>
+        {/* relative: o rótulo vira sr-only (absolute) no sm e, sem isso, o w-full do Field o mede pelo modal e estoura a largura. */}
+        <Field data-invalid={!!qtyError} className="relative">
           <FieldLabel htmlFor={`${id}-qty`} className="text-xs sm:sr-only">
             Quantidade ({unit})
           </FieldLabel>
@@ -138,7 +139,7 @@ function LineRow({
           />
           {qtyError && <FieldError>{qtyError}</FieldError>}
         </Field>
-        <Field data-invalid={!!costError}>
+        <Field data-invalid={!!costError} className="relative">
           <FieldLabel htmlFor={`${id}-cost`} className="text-xs sm:sr-only">
             Custo unitário (R$)
           </FieldLabel>
@@ -655,7 +656,7 @@ export function ApplyPurchaseDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-3xl">
         {open && (
           <ApplyPurchaseContent
             key={contentKey}

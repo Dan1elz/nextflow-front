@@ -207,9 +207,11 @@ export function useApplyPurchase(
 
   useEffect(() => {
     for (const group of groups) {
+      // Sem local escolhido (compra dividida) e sem loja no topo ("todas"), usa a primeira loja com local para buscar o último custo.
       const store =
         locations.find((l) => l.id === group.receiveLocationId)?.storeId ??
-        storeId;
+        storeId ??
+        locations[0]?.storeId;
       if (!store) continue;
       for (const item of group.items)
         for (const line of item.lines) {
