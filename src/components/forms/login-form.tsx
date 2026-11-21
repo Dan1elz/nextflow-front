@@ -11,12 +11,13 @@ import { loginSchema, type LoginFormData } from "@/schemas/login.schema";
 
 interface LoginFormProps {
   onSubmit: (data: LoginFormData) => Promise<void>;
+  defaultValues?: Partial<LoginFormData>;
 }
 
-export function LoginForm({ onSubmit }: LoginFormProps) {
+export function LoginForm({ onSubmit, defaultValues }: LoginFormProps) {
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { email: "", password: "", ...defaultValues },
   });
   const { submit } = useApiForm(form);
   const { isSubmitting } = form.formState;

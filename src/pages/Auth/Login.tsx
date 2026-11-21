@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { LoginForm } from "@/components/forms/login-form";
 import { NextflowLogo } from "@/components/app/NextflowLogo";
 import { Reveal } from "@/components/motion/primitives";
@@ -8,6 +9,12 @@ import { handleError } from "@/utils/toast.helpers";
 
 export function Login() {
   const { login } = useAuth();
+  // Link da apresentação (QR code): /login?email=...&senha=... só preenche os campos; quem entra é a pessoa.
+  const [searchParams] = useSearchParams();
+  const prefill = {
+    email: searchParams.get("email") ?? "",
+    password: searchParams.get("senha") ?? "",
+  };
 
   useEffect(() => {
     const message = sessionStorage.getItem(SESSION_MESSAGE_KEY);
@@ -30,7 +37,7 @@ export function Login() {
           </p>
         </Reveal>
         <Reveal delay={0.16} className="mt-8">
-          <LoginForm onSubmit={login} />
+          <LoginForm onSubmit={login} defaultValues={prefill} />
         </Reveal>
       </div>
     </div>
