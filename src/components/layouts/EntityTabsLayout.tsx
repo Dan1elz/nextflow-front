@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
@@ -32,6 +32,7 @@ export function EntityTabsLayout({
   onBack,
 }: EntityTabsLayoutProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const tabsListRef = useRef<HTMLDivElement>(null);
   const firstTab = tabs[0];
   const firstTabValue = firstTab?.value ?? "main";
 
@@ -69,6 +70,13 @@ export function EntityTabsLayout({
     if (step < 1) return defaultTab ?? firstTabValue;
     return stepToTabValue(step);
   }, [stepFromUrl, defaultTab, firstTabValue, stepToTabValue]);
+
+  // Aberta pela URL (?step=5), a aba ativa pode nascer fora da faixa rolável do celular.
+  useEffect(() => {
+    tabsListRef.current
+      ?.querySelector('[data-state="active"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeValue]);
 
   useEffect(() => {
     if (stepFromUrl == null || stepFromUrl < 1) return;
@@ -125,11 +133,20 @@ export function EntityTabsLayout({
             className="w-full"
           >
             <TabsList
+              ref={tabsListRef}
               className={cn(
-                "grid w-full",
-                tabs.length === 2 && "grid-cols-2",
-                tabs.length === 3 && "grid-cols-3",
-                tabs.length >= 4 && "grid-cols-4"
+                // Celular: as abas quebram em linhas (grade de 3), sem rolagem. Desktop: até 5 abas em colunas
+                // iguais; com mais, uma linha só alinhada à esquerda.
+                "grid h-auto w-full gap-1",
+                tabs.length === 2 ? "grid-cols-2" : "grid-cols-3",
+                tabs.length <= 5
+                  ? [
+                      "md:h-10",
+                      tabs.length === 3 && "md:grid-cols-3",
+                      tabs.length === 4 && "md:grid-cols-4",
+                      tabs.length === 5 && "md:grid-cols-5",
+                    ]
+                  : "md:flex md:h-10 md:justify-start"
               )}
             >
               {tabs.map((tab) => (
@@ -137,6 +154,7 @@ export function EntityTabsLayout({
                   key={tab.value}
                   value={tab.value}
                   disabled={disabledTabs.includes(tab.value)}
+                  className="min-w-0 md:shrink-0"
                 >
                   {tab.label}
                 </TabsTrigger>

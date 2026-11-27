@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
+import { FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { useDebounce } from "@/hooks/use-debounce";
 
@@ -56,6 +56,8 @@ export function SearchSelect<T extends Record<string, unknown>>({
   const [open, setOpen] = React.useState(false);
   const [searchTerm, setSearchTerm] = React.useState("");
   const [data, setData] = React.useState<T[]>(initialData);
+  // Opções escolhidas pelo usuário, guardadas fora da lista da busca (que a limpeza do termo zera).
+  const [picked, setPicked] = React.useState<T[]>([]);
   const [isSearching, setIsSearching] = React.useState(false);
   const [isLoadingInitial, setIsLoadingInitial] = React.useState(false);
   const debouncedSearchTerm = useDebounce(searchTerm, 500);
@@ -140,16 +142,22 @@ export function SearchSelect<T extends Record<string, unknown>>({
   const findObjectByValue = React.useCallback(
     (id: string | number | undefined): T | undefined => {
       if (id === undefined || id === null) return undefined;
-      return data.find((item) => {
+      const matches = (item: T) => {
         const itemValue = getOptionValue
           ? getOptionValue(item)
           : (item as T)[
               isFieldObject ? ("value" as keyof T) : (field as keyof T)
             ]?.toString();
         return itemValue === id || itemValue?.toString() === id?.toString();
-      });
+      };
+      // A lista da busca muda (ou é limpa) depois da escolha; a opção escolhida continua com o rótulo. O valor
+      // posto de fora (ex.: cidade do ViaCEP) chega pelas opções do pai, que a lista interna não copia enquanto
+      // sobra um termo digitado de uma busca anterior.
+      return (
+        data.find(matches) ?? picked.find(matches) ?? initialData.find(matches)
+      );
     },
-    [data, getOptionValue, field, isFieldObject]
+    [data, picked, initialData, getOptionValue, field, isFieldObject]
   );
 
   // Obtém o objeto selecionado (converte ID para objeto se necessário)
@@ -281,8 +289,10 @@ export function SearchSelect<T extends Record<string, unknown>>({
           newValues = [...currentValues, item];
         }
 
+        setPicked(newValues);
         handleChange(newValues.length > 0 ? newValues : undefined);
       } else {
+        setPicked([item]);
         handleChange(item);
         setOpen(false);
         setSearchTerm("");
@@ -329,20 +339,18 @@ export function SearchSelect<T extends Record<string, unknown>>({
   // Atualiza os dados quando initialData muda (quando os dados são carregados externamente)
   // Mas apenas se não houver busca ativa
   React.useEffect(() => {
-    if (
-      !onSearch ||
-      (searchTerm.trim() === "" && debouncedSearchTerm.trim() === "")
+    // Com busca na API e sem dados iniciais (`data={[]}`), não zera a lista já buscada: além de apagar as opções, o
+    // array novo a cada render do pai fazia o combo renderizar de novo a cada tecla do formulário.
+    if (!onSearch) {
+      setData(initialData);
+    } else if (
+      initialData.length > 0 &&
+      searchTerm.trim() === "" &&
+      debouncedSearchTerm.trim() === ""
     ) {
       setData(initialData);
     }
   }, [initialData, onSearch, searchTerm, debouncedSearchTerm]);
-
-  // Atualiza os dados quando filteredOptions muda (busca local)
-  React.useEffect(() => {
-    if (!onSearch) {
-      setData(filteredOptions);
-    }
-  }, [filteredOptions, onSearch]);
 
   // Carrega o valor inicial quando o componente monta ou quando o valor muda
   React.useEffect(() => {
@@ -448,6 +456,12 @@ export function SearchSelect<T extends Record<string, unknown>>({
     }
   }, [open]);
 
+  // Fechar descarta o termo: um termo que sobrava impedia a lista de acompanhar as opções do pai.
+  const handleOpenChange = React.useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) setSearchTerm("");
+  }, []);
+
   // Lida com a busca na API (apenas quando o usuário digita)
   React.useEffect(() => {
     if (!onSearch) return;
@@ -507,11 +521,19 @@ export function SearchSelect<T extends Record<string, unknown>>({
         return <span className="text-muted-foreground">{placeholder}</span>;
       }
       if (selectedObject.length === 1) {
-        return <span>{getLabel(selectedObject[0])}</span>;
+        return (
+          <span className="block max-w-full truncate">
+            {getLabel(selectedObject[0])}
+          </span>
+        );
       }
       return <span>{selectedObject.length} itens selecionados</span>;
     } else if (!multiple && !Array.isArray(selectedObject)) {
-      return <span>{getLabel(selectedObject)}</span>;
+      return (
+        <span className="block max-w-full truncate">
+          {getLabel(selectedObject)}
+        </span>
+      );
     }
 
     return <span className="text-muted-foreground">{placeholder}</span>;
@@ -523,9 +545,9 @@ export function SearchSelect<T extends Record<string, unknown>>({
     : selectedObject !== undefined && selectedObject !== null;
 
   return (
-    <div className={cn("space-y-2", className)}>
-      {label && <Label>{label}</Label>}
-      <Popover open={open} onOpenChange={setOpen}>
+    <div className={cn("flex flex-col gap-3", className)}>
+      {label && <FieldLabel>{label}</FieldLabel>}
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <div className="relative">
           <PopoverTrigger asChild>
             <Button
@@ -533,7 +555,7 @@ export function SearchSelect<T extends Record<string, unknown>>({
               role="combobox"
               aria-expanded={open}
               disabled={disabled}
-              className="w-full justify-between h-auto min-h-9 py-1 pr-10"
+              className="w-full justify-between h-auto min-h-10 rounded-xl border-input bg-card px-3.5 py-1.5 pr-10 text-base font-normal shadow-xs hover:bg-card md:text-sm"
             >
               <div className="flex flex-wrap gap-1 flex-1 min-w-0 text-left">
                 {multiple &&
@@ -543,13 +565,18 @@ export function SearchSelect<T extends Record<string, unknown>>({
                       <Badge
                         key={getValue(item)}
                         variant="secondary"
-                        className="mr-1"
+                        className="mr-1 max-w-full min-w-0"
                       >
-                        {getLabel(item)}
-                        <button
+                        <span className="truncate">{getLabel(item)}</span>
+                        {/* O gatilho já é um botão: botão dentro de botão é HTML inválido. */}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Remover ${getLabel(item)}`}
                           className="ml-1 ring-offset-background rounded-full outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
                               handleRemove(
                                 item,
                                 e as unknown as React.MouseEvent<HTMLButtonElement>
@@ -563,7 +590,7 @@ export function SearchSelect<T extends Record<string, unknown>>({
                           onClick={(e) => handleRemove(item, e)}
                         >
                           <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
-                        </button>
+                        </span>
                       </Badge>
                     ))
                   : renderTriggerContent()}
@@ -589,7 +616,8 @@ export function SearchSelect<T extends Record<string, unknown>>({
           className="w-[var(--radix-popover-trigger-width)] p-0"
           align="start"
         >
-          <Command shouldFilter={!onSearch}>
+          {/* A filtragem é a de filteredOptions: o cmdk compararia o termo com o value, que é o id. */}
+          <Command shouldFilter={false}>
             <CommandInput
               placeholder="Buscar..."
               value={searchTerm}

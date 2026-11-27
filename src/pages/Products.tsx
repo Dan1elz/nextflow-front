@@ -1,81 +1,113 @@
-import { useMemo, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Search } from "lucide-react";
+import { ArchiveX, ImageOff, RotateCcw, Search } from "lucide-react";
 
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { EntityIndexPage } from "@/components/app/entity-index-page";
+import { ListFiltersSheet } from "@/components/app/list-filters-sheet";
+import { NavActionColumn } from "@/components/app/nav-action-column";
+import { SearchSelect } from "@/components/app/search-select";
+import { Badge } from "@/components/ui/badge";
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { EntityIndexPage } from "@/components/app/entity-index-page";
-import { ListFiltersSheet } from "@/components/app/list-filters-sheet";
-import { NavActionColumn } from "@/components/app/nav-action-column";
-import { SearchSelect } from "@/components/app/search-select";
-import { PromotionDiscountBadge } from "@/components/app/forecast-badges";
-
-import { handleError, handleSuccess } from "@/utils/toast.helpers";
-import { formatCurrency, formatDateOnly, formatNumber } from "@/utils";
-import { useProducts } from "@/hooks/use-products";
-import { useSuppliers } from "@/hooks/use-suppliers";
-import { useCategories } from "@/hooks/use-categories";
+import { useCurrentStore } from "@/hooks/use-current-store";
 import { useIndexSearch } from "@/hooks/use-index-search";
-import { useSearchOptions } from "@/hooks/use-search-options";
-import type { IProduct } from "@/interfaces/product.interface";
-import type { ISupplier } from "@/interfaces/supplier.interface";
-import type { ICategory } from "@/interfaces/category.interface";
-import type { IOption } from "@/interfaces/api.interface";
+import { useProducts } from "@/hooks/use-products";
+import type { IIndexParams, IOption } from "@/interfaces/api.interface";
+import type {
+  ProductFormOptionsDto,
+  ProductListItemDto,
+} from "@/interfaces/product.interface";
 import { ProductsProvider } from "@/providers/products.provider";
-import { SuppliersProvider } from "@/providers/suppliers.provider";
-import { CategoriesProvider } from "@/providers/categories.provider";
 import {
-  UNIT_TYPE_LABELS,
-  TUnitType,
-  type TUnitType as TUnitTypeAlias,
+  LIFECYCLE_LABELS,
+  PRODUCT_TYPE_LABELS,
+  TLifecycle,
+  TProductType,
 } from "@/types/enums";
+import { formatNumber } from "@/utils/format.helpers";
+import { formatPriceRange } from "@/utils/product.helpers";
+import { handleError, handleSuccess } from "@/utils/toast.helpers";
 
 type ProductFilters = {
   search: string;
-  productCode: string;
-  name: string;
-  supplierId: string;
   categoryId: string;
-  unitType: string;
-  priceMin: string;
-  priceMax: string;
-  quantityMin: string;
-  quantityMax: string;
-  validity: string;
+  productType: string;
+  collectionId: string;
+  lifecycle: string;
+  isActive: string;
+  lowStock: string;
 };
+
+const initialFilters: ProductFilters = {
+  search: "",
+  categoryId: "",
+  productType: "",
+  collectionId: "",
+  lifecycle: "",
+  isActive: "",
+  lowStock: "",
+};
+
+const typeOptions: IOption[] = Object.values(TProductType).map((type) => ({
+  value: type,
+  label: PRODUCT_TYPE_LABELS[type],
+}));
+const lifecycleOptions: IOption[] = Object.values(TLifecycle).map(
+  (lifecycle) => ({ value: lifecycle, label: LIFECYCLE_LABELS[lifecycle] })
+);
+const statusOptions: IOption[] = [
+  { value: "true", label: "Ativo" },
+  { value: "false", label: "Inativo" },
+];
+const lowStockOptions: IOption[] = [
+  { value: "true", label: "Só estoque baixo" },
+];
+const sortOptions: IOption[] = [
+  { value: "name", label: "Nome" },
+  { value: "price-asc", label: "Menor preço" },
+  { value: "price-desc", label: "Maior preço" },
+  { value: "available-asc", label: "Menor disponível" },
+  { value: "available-desc", label: "Maior disponível" },
+];
 
 function Products() {
   const navigate = useNavigate();
-  const { products, pagination, searchProducts, deleteProduct } = useProducts();
-  const { searchSuppliersForOptions, getSupplierById } = useSuppliers();
-  const { searchCategoriesForOptions, getCategoryById } = useCategories();
+  const {
+    products,
+    pagination,
+    searchProducts,
+    getForm,
+    deleteProduct,
+    reactivateProduct,
+    changeLifecycle,
+  } = useProducts();
+  const [options, setOptions] = useState<ProductFormOptionsDto>({
+    categories: [],
+    collections: [],
+    events: [],
+    suppliers: [],
+    locations: [],
+  });
+  const [sort, setSort] = useState("name");
+  const sortRef = useRef("name");
+  // Disponível é da loja selecionada no topo; "Todas as lojas" (null) soma a empresa (contrato T1).
+  const { storeId } = useCurrentStore();
+  const storeIdRef = useRef(storeId);
 
-  // Busca customizada para filtros
-  const customSearch = useCallback(
-    async (params?: import("@/interfaces/api.interface").IIndexParams) => {
-      const activeFilters = { ...params?.filters } as Record<string, string>;
-
-      if (activeFilters.unitType === "ALL") {
-        delete activeFilters.unitType;
-      }
-
-      await searchProducts({
-        ...params,
-        filters: activeFilters,
+  const search = useCallback(
+    (query?: IIndexParams) => {
+      const [field, direction] = sortRef.current.split("-");
+      const filters = { ...query?.filters };
+      if (storeIdRef.current) filters.storeId = storeIdRef.current;
+      return searchProducts({
+        ...query,
+        filters,
+        sort: field,
+        order: direction === "desc" ? "desc" : "asc",
       });
     },
     [searchProducts]
@@ -93,494 +125,319 @@ function Products() {
     handleSearch,
     handlePageChange,
   } = useIndexSearch<ProductFilters, "search">({
-    search: customSearch,
-    initialFilters: {
-      search: "",
-      productCode: "",
-      name: "",
-      supplierId: "",
-      categoryId: "",
-      unitType: "ALL",
-      priceMin: "",
-      priceMax: "",
-      quantityMin: "",
-      quantityMax: "",
-      validity: "",
-    },
+    search,
+    initialFilters,
     quickSearchKey: "search",
     perPageInitial: 10,
     debounceMs: 400,
-    onError: (error) => {
-      handleError(error, "Erro ao buscar produtos");
-    },
+    onError: (error) => handleError(error, "Erro ao buscar produtos"),
   });
 
-  // SearchSelect: Fornecedores
-  const { options: supplierOptions, handleSearch: handleSearchSuppliers } =
-    useSearchOptions<ISupplier>({
-      searchFn: async (params) => {
-        return await searchSuppliersForOptions(params);
-      },
-      mapFn: (supplier) => ({
-        value: supplier.id ?? "",
-        label: supplier.name,
-      }),
-      selectFn: async (id) => {
-        return await getSupplierById(id);
-      },
-      errorLabel: "fornecedores",
-      autoLoad: false,
-      perPage: 50,
-    });
+  useEffect(() => {
+    if (storeIdRef.current === storeId) return;
+    storeIdRef.current = storeId;
+    handleSearch(1);
+  }, [storeId, handleSearch]);
 
-  // SearchSelect: Categorias
-  const { options: categoryOptions, handleSearch: handleSearchCategories } =
-    useSearchOptions<ICategory>({
-      searchFn: async (params) => {
-        return await searchCategoriesForOptions(params);
-      },
-      mapFn: (category) => ({
-        value: category.id ?? "",
-        label: category.description,
-      }),
-      selectFn: async (id) => {
-        return await getCategoryById(id);
-      },
-      errorLabel: "categorias",
-      autoLoad: false,
-      perPage: 50,
-    });
+  useEffect(() => {
+    getForm()
+      .then((form) => setOptions(form.options))
+      .catch((error) => handleError(error, "Erro ao carregar os filtros"));
+  }, [getForm]);
 
-  const handleCreate = () => navigate("/products/create");
-
-  const handleEdit = useCallback(
-    (product: IProduct) => {
-      if (product.id) {
-        navigate(`/products/${product.id}/edit`);
-      }
-    },
-    [navigate]
-  );
-
-  const handleView = useCallback(
-    (product: IProduct) => {
-      if (product.id) {
-        navigate(`/products/${product.id}/view`);
-      }
-    },
-    [navigate]
-  );
-
-  const handleDelete = useCallback(
-    async (product: IProduct) => {
-      if (!product.id) return;
-
+  const run = useCallback(
+    async (action: () => Promise<void>, success: string) => {
       try {
-        await deleteProduct(product.id);
-        handleSuccess("Produto excluído com sucesso");
-        handleSearch(1);
+        await action();
+        handleSuccess(success);
+        await handleSearch(1);
       } catch (error) {
-        handleError(error, "Erro ao excluir produto");
+        handleError(error);
       }
     },
-    [deleteProduct, handleSearch]
+    [handleSearch]
   );
 
-  const handleExport = useCallback(() => {
-    // Função vazia (mock)
-  }, []);
-
-  const handleDeleteMultiple = useCallback(() => {
-    // Função vazia (mock)
-  }, []);
-
-  const handleImport = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      if (!file.name.endsWith(".csv")) {
-        handleError(new Error("Arquivo deve ser CSV"), "Formato inválido");
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result;
-        if (typeof result === "string") {
-          const base64 = btoa(result);
-          console.log("Arquivo em base64:", base64);
-        }
-      };
-      reader.readAsText(file);
-    },
-    []
-  );
-
-  const columns = useMemo<ColumnDef<IProduct>[]>(
+  const columns = useMemo<ColumnDef<ProductListItemDto>[]>(
     () => [
       {
-        id: "select",
-        header: ({ table }) => {
-          const isAllSelected = table.getIsAllPageRowsSelected();
-          const isSomeSelected = table.getIsSomePageRowsSelected();
-          return (
-            <Checkbox
-              checked={isAllSelected}
-              indeterminate={isSomeSelected && !isAllSelected}
-              onCheckedChange={(value) =>
-                table.toggleAllPageRowsSelected(!!value)
-              }
-              aria-label="Selecionar todos"
-            />
-          );
-        },
+        accessorKey: "name",
+        header: "Produto",
         cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label="Selecionar linha"
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-      },
-      {
-        id: "image",
-        header: "Imagem",
-        cell: ({ row }) => {
-          const img = row.original.image;
-          const src = typeof img === "string" && img.trim() ? img : null;
-          return (
-            <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-md bg-muted">
-              {src ? (
-                <img src={src} alt="" className="h-full w-full object-cover" />
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted/50">
+              {row.original.imageUrl ? (
+                <img
+                  src={row.original.imageUrl}
+                  alt=""
+                  className="size-full object-cover"
+                />
               ) : (
-                <span className="flex h-full w-full items-center justify-center text-xs text-muted-foreground">
-                  —
+                <ImageOff
+                  aria-hidden
+                  className="size-4 text-muted-foreground"
+                />
+              )}
+            </div>
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">{row.original.name}</span>
+              {row.original.brand && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {row.original.brand}
                 </span>
               )}
             </div>
-          );
-        },
-        enableSorting: false,
+          </div>
+        ),
       },
       {
-        accessorKey: "productCode",
-        header: "Código",
+        accessorKey: "productType",
+        header: "Tipo",
+        meta: { hideOnMobile: true },
+        cell: ({ row }) => PRODUCT_TYPE_LABELS[row.original.productType],
       },
       {
-        accessorKey: "name",
-        header: "Nome",
+        accessorKey: "categoryPath",
+        header: "Categoria",
+        meta: { hideOnMobile: true },
+        cell: ({ row }) => row.original.categoryPath ?? "-",
       },
       {
-        id: "supplier",
-        header: "Fornecedor",
-        cell: ({ row }) => row.original.supplier?.name ?? "-",
-      },
-      {
-        id: "categories",
-        header: "Categorias",
+        accessorKey: "variantCount",
+        header: "Variações",
+        meta: { hideOnMobile: true },
         cell: ({ row }) =>
-          row.original.categories?.map((c) => c.description).join(", ") || "-",
+          row.original.hasVariants ? row.original.variantCount : "Sem grade",
       },
       {
-        accessorKey: "price",
+        id: "price",
         header: "Preço",
-        cell: ({ row }) => {
-          const { price, effectivePrice, activePromotion } = row.original;
-          if (
-            !activePromotion ||
-            effectivePrice === undefined ||
-            effectivePrice === null
-          )
-            return formatCurrency(Number(price));
-          return (
-            <div className="flex flex-col items-start gap-1">
-              <span className="whitespace-nowrap">
-                <span className="mr-1.5 text-xs text-muted-foreground line-through">
-                  {formatCurrency(Number(price))}
-                </span>
-                <span className="font-semibold">
-                  {formatCurrency(Number(effectivePrice))}
-                </span>
-              </span>
-              <PromotionDiscountBadge
-                discountPercent={activePromotion.discountPercent}
-              />
-            </div>
-          );
-        },
+        // Preço efetivo já com a promoção vigente; o selo mostra o maior desconto (F2.3).
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2">
+            <span>
+              {formatPriceRange(
+                row.original.minEffectivePrice,
+                row.original.maxEffectivePrice
+              )}
+            </span>
+            {row.original.activePromotionPercent != null && (
+              <Badge variant="secondary">
+                −{formatNumber(row.original.activePromotionPercent, 2)}%
+              </Badge>
+            )}
+          </div>
+        ),
       },
       {
-        accessorKey: "quantity",
-        header: "Estoque",
-        cell: ({ row }) =>
-          `${formatNumber(Number(row.original.quantity))} ${
-            UNIT_TYPE_LABELS[row.original.unitType as TUnitTypeAlias] ??
-            String(row.original.unitType)
-          }`,
+        accessorKey: "availableQuantity",
+        header: "Disponível",
+        // Abaixo do mínimo efetivo em algum local da loja do topo (RN-CE33); o cálculo é da API.
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2">
+            <span>
+              {formatNumber(
+                row.original.availableQuantity,
+                row.original.decimalPlaces
+              )}
+            </span>
+            {row.original.hasLowStock && (
+              <Badge variant="destructive">Estoque baixo</Badge>
+            )}
+          </div>
+        ),
       },
       {
-        accessorKey: "validity",
-        header: "Validade",
-        cell: ({ row }) =>
-          row.original.validity ? formatDateOnly(row.original.validity) : "-",
+        accessorKey: "lifecycle",
+        header: "Ciclo de vida",
+        cell: ({ row }) => (
+          <Badge
+            variant={
+              row.original.lifecycle === TLifecycle.Active
+                ? "default"
+                : "secondary"
+            }
+          >
+            {LIFECYCLE_LABELS[row.original.lifecycle]}
+          </Badge>
+        ),
+      },
+      {
+        accessorKey: "isActive",
+        header: "Status",
+        cell: ({ row }) => (
+          <Badge variant={row.original.isActive ? "default" : "secondary"}>
+            {row.original.isActive ? "Ativo" : "Inativo"}
+          </Badge>
+        ),
       },
       {
         id: "actions",
         header: "Ações",
-        cell: ({ row }) => (
-          <NavActionColumn
-            object={row.original}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            onView={handleView}
-          />
-        ),
+        cell: ({ row }) => {
+          const product = row.original;
+          const discontinued = product.lifecycle === TLifecycle.Discontinued;
+          return (
+            <NavActionColumn
+              object={product}
+              onView={() => navigate(`/products/${product.id}/view`)}
+              onEdit={() => navigate(`/products/${product.id}/edit`)}
+              onDelete={() =>
+                run(
+                  () => deleteProduct(product.id),
+                  "Produto inativado com sucesso"
+                )
+              }
+              onReactivate={() =>
+                run(
+                  () => reactivateProduct(product.id),
+                  "Produto reativado com sucesso"
+                )
+              }
+              disableEdit={!product.isActive}
+              disableDelete={!product.isActive}
+              disableReactivate={product.isActive}
+              deleteLabel="Inativar"
+              deleteDialogTitle="Inativar este produto?"
+              deleteDialogDescription="O produto não pode ser editado enquanto estiver inativo. Você pode reativá-lo depois."
+              deleteButtonLabel="Inativar"
+              extraActions={[
+                {
+                  label: discontinued
+                    ? "Marcar em linha"
+                    : "Marcar fora de linha",
+                  icon: discontinued ? <RotateCcw /> : <ArchiveX />,
+                  disabled: !product.isActive,
+                  onClick: () =>
+                    run(
+                      () =>
+                        changeLifecycle(
+                          product.id,
+                          discontinued
+                            ? TLifecycle.Active
+                            : TLifecycle.Discontinued
+                        ),
+                      "Ciclo de vida atualizado"
+                    ),
+                },
+              ]}
+            />
+          );
+        },
         enableSorting: false,
         enableHiding: false,
       },
     ],
-    [handleDelete, handleEdit, handleView]
+    [navigate, run, deleteProduct, reactivateProduct, changeLifecycle]
+  );
+
+  const filterSelect = (
+    key: keyof ProductFilters,
+    label: string,
+    data: IOption[]
+  ) => (
+    <SearchSelect<IOption>
+      field={{
+        value: filters[key],
+        onChange: (value) =>
+          setFilters((prev) => ({
+            ...prev,
+            [key]: value ? String(value) : "",
+          })),
+      }}
+      label={label}
+      data={data}
+      placeholder="Todos"
+    />
   );
 
   return (
-    <>
-      <EntityIndexPage
-        title="Produtos"
-        selectedIds={selectedIds}
-        onSelectionChange={setSelectedIds}
-        toolbar={
-          <>
-            <InputGroup className="w-full md:w-[280px]">
-              <InputGroupAddon>
-                <Search className="h-4 w-4" />
-              </InputGroupAddon>
-              <InputGroupInput
-                value={filters.search}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, search: e.target.value }))
-                }
-                placeholder="Pesquisar produto..."
-                aria-label="Pesquisar"
-              />
-            </InputGroup>
+    <EntityIndexPage
+      title="Produtos"
+      onRowOpen={(product) => navigate(`/products/${product.id}/view`)}
+      selectedIds={selectedIds}
+      onSelectionChange={setSelectedIds}
+      toolbar={
+        <>
+          <InputGroup className="w-full md:w-[320px]">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput
+              value={filters.search}
+              onChange={(e) =>
+                setFilters((prev) => ({ ...prev, search: e.target.value }))
+              }
+              placeholder="Nome, marca, SKU ou código de barras..."
+              aria-label="Pesquisar produto"
+            />
+          </InputGroup>
 
-            <ListFiltersSheet
-              open={isFiltersOpen}
-              onOpenChange={handleFiltersOpenChange}
-              description="Filtre a listagem de produtos."
-              onApply={() => {
-                handleSearch(1);
-                handleFiltersOpenChange(false);
+          <ListFiltersSheet
+            open={isFiltersOpen}
+            onOpenChange={handleFiltersOpenChange}
+            description="Filtre e ordene a listagem de produtos."
+            onApply={() => {
+              handleSearch(1);
+              handleFiltersOpenChange(false);
+            }}
+            onClear={() => {
+              resetFilters();
+              sortRef.current = "name";
+              setSort("name");
+              handleSearch(1);
+              handleFiltersOpenChange(false);
+            }}
+          >
+            {filterSelect(
+              "categoryId",
+              "Categoria",
+              options.categories.map((category) => ({
+                value: category.id,
+                label: category.path,
+              }))
+            )}
+            {filterSelect("productType", "Tipo", typeOptions)}
+            {filterSelect(
+              "collectionId",
+              "Coleção",
+              options.collections.map((collection) => ({
+                value: collection.value,
+                label: collection.label,
+              }))
+            )}
+            {filterSelect("lifecycle", "Ciclo de vida", lifecycleOptions)}
+            {filterSelect("isActive", "Status", statusOptions)}
+            {filterSelect("lowStock", "Estoque", lowStockOptions)}
+            <SearchSelect<IOption>
+              field={{
+                value: sort,
+                onChange: (value) => {
+                  const next = value ? String(value) : "name";
+                  sortRef.current = next;
+                  setSort(next);
+                },
               }}
-              onClear={() => {
-                resetFilters();
-                handleSearch(1);
-                handleFiltersOpenChange(false);
-              }}
-            >
-              <div className="grid gap-4 py-2">
-                <div className="grid gap-2">
-                  <SearchSelect<IOption>
-                    field={{
-                      value: filters.supplierId,
-                      onChange: (value) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          supplierId: value ? String(value) : "",
-                        })),
-                    }}
-                    data={supplierOptions}
-                    onSearch={handleSearchSuppliers}
-                    placeholder="Selecione um fornecedor..."
-                    label="Fornecedor"
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <SearchSelect<IOption>
-                    field={{
-                      value: filters.categoryId,
-                      onChange: (value) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          categoryId: value ? String(value) : "",
-                        })),
-                    }}
-                    data={categoryOptions}
-                    onSearch={handleSearchCategories}
-                    placeholder="Selecione uma categoria..."
-                    label="Categoria"
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label>Unidade de Medida</Label>
-                  <Select
-                    value={filters.unitType}
-                    onValueChange={(val) =>
-                      setFilters((prev) => ({ ...prev, unitType: val }))
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione a unidade" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ALL">Todas</SelectItem>
-                      {(
-                        Object.keys(TUnitType) as Array<keyof typeof TUnitType>
-                      ).map((key) => {
-                        const type = TUnitType[key];
-                        return (
-                          <SelectItem key={type} value={String(type)}>
-                            {UNIT_TYPE_LABELS[type as TUnitTypeAlias]}
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="productCodeFilter">Código</Label>
-                  <Input
-                    id="productCodeFilter"
-                    value={filters.productCode}
-                    onChange={(e) =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        productCode: e.target.value,
-                      }))
-                    }
-                    placeholder="Filtrar por código..."
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="nameFilter">Nome</Label>
-                  <Input
-                    id="nameFilter"
-                    value={filters.name}
-                    onChange={(e) =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        name: e.target.value,
-                      }))
-                    }
-                    placeholder="Filtrar por nome..."
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="grid gap-2">
-                    <Label htmlFor="priceMinFilter">Preço Mín.</Label>
-                    <Input
-                      id="priceMinFilter"
-                      type="number"
-                      step="0.01"
-                      value={filters.priceMin}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          priceMin: e.target.value,
-                        }))
-                      }
-                      placeholder="0,00"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="priceMaxFilter">Preço Máx.</Label>
-                    <Input
-                      id="priceMaxFilter"
-                      type="number"
-                      step="0.01"
-                      value={filters.priceMax}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          priceMax: e.target.value,
-                        }))
-                      }
-                      placeholder="0,00"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="grid gap-2">
-                    <Label htmlFor="quantityMinFilter">Estoque Mín.</Label>
-                    <Input
-                      id="quantityMinFilter"
-                      type="number"
-                      value={filters.quantityMin}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          quantityMin: e.target.value,
-                        }))
-                      }
-                      placeholder="0"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="quantityMaxFilter">Estoque Máx.</Label>
-                    <Input
-                      id="quantityMaxFilter"
-                      type="number"
-                      value={filters.quantityMax}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          quantityMax: e.target.value,
-                        }))
-                      }
-                      placeholder="0"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="validityFilter">Validade</Label>
-                  <Input
-                    id="validityFilter"
-                    type="date"
-                    value={filters.validity}
-                    onChange={(e) =>
-                      setFilters((prev) => ({
-                        ...prev,
-                        validity: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-            </ListFiltersSheet>
-          </>
-        }
-        columns={columns}
-        data={products}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onPerPageChange={setPerPage}
-        onCreate={handleCreate}
-        onExport={handleExport}
-        onDeleteMultiple={handleDeleteMultiple}
-        onImport={handleImport}
-      />
-    </>
+              label="Ordenar por"
+              data={sortOptions}
+            />
+          </ListFiltersSheet>
+        </>
+      }
+      columns={columns}
+      data={products}
+      pagination={pagination}
+      onPageChange={handlePageChange}
+      onPerPageChange={setPerPage}
+      onCreate={() => navigate("/products/create")}
+    />
   );
 }
 
 export default function ProductsPageWrapper() {
   return (
-    <SuppliersProvider>
-      <CategoriesProvider>
-        <ProductsProvider>
-          <Products />
-        </ProductsProvider>
-      </CategoriesProvider>
-    </SuppliersProvider>
+    <ProductsProvider>
+      <Products />
+    </ProductsProvider>
   );
 }

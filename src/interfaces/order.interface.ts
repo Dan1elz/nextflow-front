@@ -1,7 +1,7 @@
-import type { TOrderStatus, TOrderType } from "@/types/enums";
-import type { IClient } from "./client.interface";
-import type { IProduct } from "./product.interface";
-import type { IUser } from "./user.interface";
+import type { TLegacyOrderStatus, TOrderType } from "@/types/enums";
+import type { ClientResponseDto } from "./client.interface";
+import type { IProduct } from "./legacy-product.interface";
+import type { UserResponseDto } from "./user.interface";
 
 export interface IOrderItem {
   id?: string;
@@ -16,10 +16,10 @@ export interface IOrderItem {
 export interface IOrder {
   id?: string;
   clientId: string;
-  client?: IClient;
+  client?: Pick<ClientResponseDto, "id" | "name" | "lastName">;
   userId?: string;
-  user?: IUser;
-  status?: TOrderStatus;
+  user?: UserResponseDto;
+  status?: TLegacyOrderStatus;
   type: TOrderType;
   lossReason?: string | null;
   totalAmount?: number | string;

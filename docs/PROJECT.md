@@ -53,7 +53,7 @@ src/
 ├── services/                    # Camada de comunicação com API
 │   ├── api.service.ts           # HttpClient genérico (fetch wrapper com ApiError)
 │   ├── base.service.ts          # CRUD genérico (getAll, getById, create, update, delete)
-│   ├── auth.service.ts          # Login
+│   ├── auth.service.ts          # Login, me, perfil, troca de senha
 │   ├── viacep.service.ts        # Auto-preenchimento de CEP
 │   └── [entity].service.ts      # 14 services específicos
 │
@@ -63,7 +63,7 @@ src/
 │   └── [entity].context.tsx     # 14 contexts de entidades
 │
 ├── providers/                   # Context Providers (16)
-│   ├── auth.provider.tsx        # JWT token management, login/logout, checkAuth
+│   ├── auth.provider.tsx        # Token JWT (8 h), login/logout, /auth/me; 401 encerra a sessão
 │   ├── theme.provider.tsx       # Dark/light mode
 │   └── [entity].provider.tsx    # 14 providers de entidades
 │
@@ -75,6 +75,7 @@ src/
 │   ├── use-breadcrumb-path.tsx  # Breadcrumbs automáticos por rota
 │   ├── use-index-search.ts      # Lógica de busca/filtro para páginas de listagem
 │   ├── use-search-options.tsx   # Busca com debounce para SearchSelect (combos)
+│   ├── use-variant-sale-options.tsx # Seletor de venda (T-VD1) e aviso de falta (T-VD1a), sem provider
 │   └── use-[entity].tsx         # 14 hooks de acesso aos contexts
 │
 ├── interfaces/                  # TypeScript Interfaces (14)
@@ -215,7 +216,6 @@ Cada enum tem label map pt-BR (`*_LABELS`). `IUser.role?: TRoleEnum` + helper `i
 | `nav-user.tsx`                      | Dropdown do usuário logado                                                |
 | `sale-checkout-drawer.tsx`          | Drawer de finalização de venda                                            |
 | `search-select.tsx`                 | Select com busca assíncrona e debounce                                    |
-| `stock-movement-drawer.tsx`         | Drawer para movimentação de estoque                                       |
 | `ai-recommendations-card.tsx`       | Card "Recomendações da IA" do dashboard (provider próprio, falha isolada) |
 | `apply-purchase-dialog.tsx`         | Dialog "Comprar" (1 ou vários itens, qtd/custo editáveis)                 |
 | `apply-promotion-dialog.tsx`        | Dialog "Aplicar desconto" a partir de recomendação (Admin)                |
@@ -234,23 +234,25 @@ Incluem: `accordion`, `alert-dialog`, `alert`, `avatar`, `badge`, `breadcrumb`, 
 
 ## 7. Formulários (`components/forms/`) — 14
 
-| Formulário                | Entidade                                              |
-| ------------------------- | ----------------------------------------------------- |
-| `login-form.tsx`          | Autenticação                                          |
-| `user-form.tsx`           | Usuários                                              |
-| `client-form.tsx`         | Clientes                                              |
-| `supplier-form.tsx`       | Fornecedores                                          |
-| `category-form.tsx`       | Categorias                                            |
-| `product-form.tsx`        | Produtos (com upload de imagem)                       |
-| `order-form.tsx`          | Pedidos de venda (com carrinho; usa `effectivePrice`) |
-| `promotion-form.tsx`      | Promoção (desconto, período, prévia de preço)         |
-| `sale-checkout-form.tsx`  | Checkout de venda (pagamentos)                        |
-| `stock-movement-form.tsx` | Movimentação de estoque                               |
-| `address-form.tsx`        | Endereços (com auto-fill ViaCEP)                      |
-| `contact-form.tsx`        | Contatos                                              |
-| `country-form.tsx`        | Países                                                |
-| `state-form.tsx`          | Estados                                               |
-| `city-form.tsx`           | Cidades                                               |
+| Formulário                                                                     | Entidade                                                     |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `login-form.tsx`                                                               | Autenticação                                                 |
+| `user-form.tsx`                                                                | Usuários                                                     |
+| `client-form.tsx`                                                              | Clientes                                                     |
+| `supplier-form.tsx`                                                            | Fornecedores                                                 |
+| `category-form.tsx`                                                            | Categorias (dialog, combo de pai só com nível 1)             |
+| `collection-form.tsx`                                                          | Coleções (dialog)                                            |
+| `calendar-event-form.tsx`                                                      | Calendário de eventos (dialog; nacional só antecedência)     |
+| `product-form.tsx`, `product-grid-section.tsx`, `product-variants-section.tsx` | Produto (T2): campos pelo tipo, grade com `tempKey`, imagem  |
+| `legacy-product-form.tsx`                                                      | Cadastro rápido do pedido de compra antigo, até a fatia dele |
+| `order-form.tsx`                                                               | Pedidos de venda (com carrinho; usa `effectivePrice`)        |
+| `promotion-form.tsx`                                                           | Promoção (desconto, período, prévia de preço)                |
+| `sale-checkout-form.tsx`                                                       | Checkout de venda (pagamentos)                               |
+| `address-form.tsx`                                                             | Endereços (com auto-fill ViaCEP)                             |
+| `contact-form.tsx`                                                             | Contatos                                                     |
+| `country-form.tsx`                                                             | Países                                                       |
+| `state-form.tsx`                                                               | Estados                                                      |
+| `city-form.tsx`                                                                | Cidades                                                      |
 
 ---
 
@@ -274,22 +276,25 @@ Incluem: `accordion`, `alert-dialog`, `alert`, `avatar`, `badge`, `breadcrumb`, 
 
 ### Privadas (dentro de `PrivateLayout`)
 
-| Módulo          | List               | Create               | Edit                   | View                   |
-| --------------- | ------------------ | -------------------- | ---------------------- | ---------------------- |
-| Home            | `/`                | —                    | —                      | —                      |
-| Users           | `/users`           | `/users/create`      | `/users/:id/edit`      | `/users/:id/view`      |
-| Clients         | `/clients`         | `/clients/create`    | `/clients/:id/edit`    | `/clients/:id/view`    |
-| Suppliers       | `/suppliers`       | `/suppliers/create`  | `/suppliers/:id/edit`  | `/suppliers/:id/view`  |
-| Categories      | `/categories`      | `/categories/create` | `/categories/:id/edit` | `/categories/:id/view` |
-| Products        | `/products`        | `/products/create`   | `/products/:id/edit`   | `/products/:id/view`   |
-| Stock Movements | `/stock-movements` | —                    | —                      | —                      |
-| Orders          | `/orders`          | `/orders/create`     | `/orders/:id/edit`     | `/orders/:id/view`     |
-| Purchase Orders | `/purchase-orders` | —                    | —                      | —                      |
-| Forecast (IA)   | `/forecast`        | —                    | —                      | —                      |
-| Promotions      | `/promotions`      | —                    | —                      | —                      |
-| Countries       | `/countries`       | `/countries/create`  | `/countries/:id/edit`  | `/countries/:id/view`  |
-| States          | `/states`          | `/states/create`     | `/states/:id/edit`     | `/states/:id/view`     |
-| Cities          | `/cities`          | `/cities/create`     | `/cities/:id/edit`     | `/cities/:id/view`     |
+| Módulo          | List               | Create              | Edit                  | View                  |
+| --------------- | ------------------ | ------------------- | --------------------- | --------------------- |
+| Home            | `/`                | —                   | —                     | —                     |
+| Lojas e locais  | `/settings/stores` | —                   | —                     | —                     |
+| Política de estoque (T13) | `/settings/stock-policy` | — | — | — |
+| Meu perfil      | `/profile`         | —                   | —                     | —                     |
+| Users           | `/users`           | `/users/create`     | `/users/:id/edit`     | `/users/:id/view`     |
+| Clients         | `/clients`         | `/clients/create`   | `/clients/:id/edit`   | `/clients/:id/view`   |
+| Suppliers       | `/suppliers`       | `/suppliers/create` | `/suppliers/:id/edit` | `/suppliers/:id/view` |
+| Categories      | `/categories`      | dialog              | dialog                | —                     |
+| Collections     | `/collections`     | dialog              | dialog                | —                     |
+| Calendar Events | `/calendar-events` | dialog              | dialog                | —                     |
+| Products        | `/products`        | `/products/create`  | `/products/:id/edit`  | `/products/:id/view`  |
+| Kardex (T8)     | `/stock-movements` | —                   | —                     | —                     |
+| Orders          | `/orders/*` mostra "em breve" (`pages/Order/Pending.tsx`) até a F2.5; telas legadas fora das rotas e do menu | — | — | — |
+| Purchase Orders | `/purchase-orders` | —                   | —                     | —                     |
+| Forecast (IA)   | `/forecast` (`/forecast/history`, `/forecast/accuracy`, `/forecast/promote?ids=…`) | — | — | — |
+| Painel, ver mais | `/dashboard/low-stock`, `/dashboard/expiring-lots` | — | — | — |
+| Promotions      | `/promotions`      | —                   | —                     | —                     |
 
 Rota catch-all `*` → redireciona para `/login`.
 
@@ -301,23 +306,26 @@ Rota catch-all `*` → redireciona para `/login`.
 | --------------------------- | ------------------ | ----------------------------------------------------------------------------- |
 | `api.service.ts`            | —                  | HTTP client base (fetch wrapper)                                              |
 | `base.service.ts`           | —                  | CRUD genérico                                                                 |
-| `auth.service.ts`           | `/users/login`     | Login                                                                         |
-| `user.service.ts`           | `/users`           | CRUD + checkAuth + reativação                                                 |
+| `auth.service.ts`           | `/auth`            | Login, me, perfil e troca de senha                                            |
+| `user.service.ts`           | `/users`           | CRUD + reativação (`BaseService`)                                             |
 | `client.service.ts`         | `/clients`         | CRUD + reativação                                                             |
 | `supplier.service.ts`       | `/suppliers`       | CRUD + reativação                                                             |
-| `category.service.ts`       | `/categories`      | CRUD                                                                          |
-| `product.service.ts`        | `/products`        | CRUD + upload imagem (FormData)                                               |
-| `stock-movement.service.ts` | `/stock-movements` | Create + getAll                                                               |
+| `category.service.ts`       | `/categories`      | Árvore, opções (`rootsOnly`), CRUD + reativação                               |
+| `collection.service.ts`     | `/collections`     | CRUD + reativação                                                             |
+| `calendar-event.service.ts` | `/calendar-events` | CRUD + reativação; `nextDate` vem da API                                      |
+| `product.service.ts`        | `/products`        | CRUD, `form`, `variants`, `changeLifecycle`, imagem (multipart)               |
+| `legacy-product.service.ts` | `/products` antigo | Telas ainda não migradas (pedido, compra, promoção, movimentação)             |
+| `stock-movement.service.ts` | `/stock-movements`, `/stock-locations/options` | Kardex (getAll paginado, só leitura) e opções de local |
+| `stock-policy.service.ts` | `/stock-policies` | getAll e update da política por classe ABC (T13) |
 | `order.service.ts`          | `/orders`          | CRUD + cancel + refund                                                        |
 | `sale.service.ts`           | `/sales`           | Create (checkout)                                                             |
+| `sales-history.service.ts`  | `/orders`          | Histórico de vendas: listagem paginada e detalhe (`/sales/history`)           |
 | `purchase-order.service.ts` | `/PurchaseOrders`  | CRUD                                                                          |
 | `forecast.service.ts`       | `/forecasts`       | generate, latest, products/{id}, recommendations (purchase/promotion/dismiss) |
 | `promotion.service.ts`      | `/promotions`      | getAll (filtros productId/status/source), create, cancel                      |
-| `address.service.ts`        | `/addresses`       | CRUD + resolveFromCep                                                         |
-| `contact.service.ts`        | `/contacts`        | CRUD                                                                          |
-| `country.service.ts`        | `/countries`       | CRUD                                                                          |
-| `state.service.ts`          | `/states`          | CRUD                                                                          |
-| `city.service.ts`           | `/cities`          | CRUD                                                                          |
+| `address.service.ts`        | `/addresses`       | CRUD de um dono (`ownerType` + `ownerId`)                                     |
+| `contact.service.ts`        | `/contacts`        | CRUD de um dono (`ownerType` + `ownerId`)                                     |
+| `city.service.ts`           | `/cities/options`  | Só leitura: combo e busca pelo código IBGE                                    |
 | `viacep.service.ts`         | `viacep.com.br`    | Auto-preenchimento de CEP                                                     |
 
 ---
@@ -326,7 +334,7 @@ Rota catch-all `*` → redireciona para `/login`.
 
 - **Estado:** `forecast.context` → `ForecastProvider` → `useForecast` (última análise, geração, ações sobre recomendações; após ação, mescla as recomendações retornadas no run em memória). `useProductForecast(productId)` carrega histórico/projeção/sazonalidade. Promoções: `promotions.context` → `PromotionsProvider` → `usePromotions`.
 - **Telas:** card no `Home.tsx` (top 5 pendentes Comprar/Promover); `/forecast` (geração com horizonte 1–3 meses, resumo, filtros, tabela com seleção múltipla "Comprar selecionados", detalhes com gráfico); `/promotions`; aba "Previsão" em `Product/View` (`Tabs/ForecastTab.tsx`).
-- **Produto:** campos `brand`, `costPrice`, `minStock` (create multipart `Brand/CostPrice/MinStock`; update JSON); `effectivePrice` e `activePromotion` vêm da API (o front nunca recalcula o preço efetivo).
+- **Produto (legado, só nas telas não migradas; o produto novo está no contrato T1 a T3 e usa `use-products`, com o antigo em `use-legacy-products`):** campos `brand`, `costPrice`, `minStock` (create multipart `Brand/CostPrice/MinStock`; update JSON); `effectivePrice` e `activePromotion` vêm da API (o front nunca recalcula o preço efetivo).
 - **Fornecedor:** `leadTimeDays` (1–180, padrão 7).
 - **Regras alinhadas com a API (validação ponta a ponta, etapa 4):** `counts.pending` recalculado localmente conta só Comprar/Promover pendentes (igual ao backend); período de promoção é inclusivo (máx. 90 dias contando início e término) e o dialog "Aplicar desconto" usa `término = hoje + (dias sugeridos − 1)`; o `ForecastChart` preenche o mês corrente (o histórico vem só com meses completos e a projeção começa no próximo mês) e passa `xAxisId/yAxisId` explícitos ao `ReferenceLine` do estoque (com React 19 os `defaultProps` do Recharts 2 não chegam ao elemento e o eixo não era estendido); a aba "Previsão" usa `latestRecommendation.product.quantity` como estoque atual quando aberta direto (`?step=3`).
 

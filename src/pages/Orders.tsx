@@ -31,8 +31,8 @@ import { useIndexSearch } from "@/hooks/use-index-search";
 import { useSearchOptions } from "@/hooks/use-search-options";
 
 import type { IOrder } from "@/interfaces/order.interface";
-import type { IClient } from "@/interfaces/client.interface";
-import type { IUser } from "@/interfaces/user.interface";
+import type { ClientOption } from "@/interfaces/client.interface";
+import type { UserOption } from "@/interfaces/user.interface";
 import type { ISale, IPayment } from "@/interfaces/sale.interface";
 import type { IIndexParams, IOption } from "@/interfaces/api.interface";
 
@@ -46,11 +46,11 @@ import { useUsers } from "@/hooks/use-users";
 import { useSales } from "@/hooks/use-sales";
 import { Badge } from "@/components/ui/badge";
 import {
-  ORDER_STATUS_LABELS,
+  LEGACY_ORDER_STATUS_LABELS,
   ORDER_TYPE_LABELS,
-  TOrderStatus,
-  PAYMENT_METHOD_LABELS,
-  TPaymentMethod,
+  TLegacyOrderStatus,
+  LEGACY_PAYMENT_METHOD_LABELS,
+  TLegacyPaymentMethod,
 } from "@/types/enums";
 
 type OrderFilters = {
@@ -68,8 +68,8 @@ function Orders() {
   const navigate = useNavigate();
   const { orders, pagination, searchOrders, cancelOrder, refundOrder } =
     useOrders();
-  const { searchClientsForOptions, getClientById } = useClients();
-  const { searchUsersForOptions, getUserById } = useUsers();
+  const { searchClientsForOptions, getClientOption } = useClients();
+  const { searchUsersForOptions, getUserOption } = useUsers();
   const { searchSalesForOptions } = useSales();
 
   const [orderToFinalize, setOrderToFinalize] = useState<IOrder | null>(null);
@@ -119,26 +119,26 @@ function Orders() {
   });
 
   const { options: clientOptions, handleSearch: handleSearchClients } =
-    useSearchOptions<IClient>({
+    useSearchOptions<ClientOption>({
       searchFn: searchClientsForOptions,
       mapFn: (client) => ({
         value: client.id ?? "",
-        label: `${client.name} ${client.lastName}`,
+        label: client.fullName,
       }),
-      selectFn: getClientById,
+      selectFn: getClientOption,
       errorLabel: "clientes",
       autoLoad: false,
       perPage: 50,
     });
 
   const { options: userOptions, handleSearch: handleSearchUsers } =
-    useSearchOptions<IUser>({
+    useSearchOptions<UserOption>({
       searchFn: searchUsersForOptions,
       mapFn: (user) => ({
         value: user.id ?? "",
-        label: `${user.name} ${user.lastName}`,
+        label: user.fullName,
       }),
-      selectFn: getUserById,
+      selectFn: getUserOption,
       errorLabel: "usuários",
       autoLoad: false,
       perPage: 50,
@@ -165,7 +165,7 @@ function Orders() {
           return;
         }
         const status = order.status as number;
-        if (status === TOrderStatus.PaymentConfirmed) {
+        if (status === TLegacyOrderStatus.PaymentConfirmed) {
           await refundOrder(order.id, reason);
           handleSuccess("Pedido reembolsado com sucesso");
         } else {
@@ -239,22 +239,23 @@ function Orders() {
         cell: ({ row }) => {
           if (!row.original.status) return "-";
           const label =
-            ORDER_STATUS_LABELS[row.original.status] ?? row.original.status;
+            LEGACY_ORDER_STATUS_LABELS[row.original.status] ??
+            row.original.status;
 
           let extraClass = "";
-          if (row.original.status === TOrderStatus.PaymentConfirmed)
+          if (row.original.status === TLegacyOrderStatus.PaymentConfirmed)
             extraClass =
               "bg-emerald-500 hover:bg-emerald-600 text-white border-none shadow-sm";
           else if (
-            row.original.status === TOrderStatus.Canceled ||
-            row.original.status === TOrderStatus.Refunded
+            row.original.status === TLegacyOrderStatus.Canceled ||
+            row.original.status === TLegacyOrderStatus.Refunded
           )
             extraClass =
               "bg-rose-500 hover:bg-rose-600 text-white border-none shadow-sm";
-          else if (row.original.status === TOrderStatus.PendingPayment)
+          else if (row.original.status === TLegacyOrderStatus.PendingPayment)
             extraClass =
               "bg-amber-400 hover:bg-amber-500 text-black border-none shadow-sm";
-          else if (row.original.status === TOrderStatus.Budget)
+          else if (row.original.status === TLegacyOrderStatus.Budget)
             extraClass =
               "bg-slate-500 hover:bg-slate-600 text-white border-none shadow-sm";
 
@@ -280,13 +281,13 @@ function Orders() {
         header: "Ações",
         cell: ({ row }) => {
           const status = row.original.status as number;
-          const isCanceled = status === TOrderStatus.Canceled;
-          const isRefunded = status === TOrderStatus.Refunded;
-          const isConfirmed = status === TOrderStatus.PaymentConfirmed;
+          const isCanceled = status === TLegacyOrderStatus.Canceled;
+          const isRefunded = status === TLegacyOrderStatus.Refunded;
+          const isConfirmed = status === TLegacyOrderStatus.PaymentConfirmed;
           const canAct = !isCanceled && !isRefunded;
           const canFinalizeCheckout =
-            status === TOrderStatus.PendingPayment ||
-            status === TOrderStatus.Budget;
+            status === TLegacyOrderStatus.PendingPayment ||
+            status === TLegacyOrderStatus.Budget;
 
           const deleteLabel = isConfirmed ? "Reembolsar" : "Cancelar";
           const dialogTitle = isConfirmed
@@ -389,7 +390,7 @@ function Orders() {
           }}
           className="w-full flex-wrap"
         >
-          <TabsList className="flex w-full md:w-auto overflow-x-auto justify-start h-auto p-1">
+          <TabsList className="flex w-full max-w-full md:w-auto overflow-x-auto overflow-y-hidden justify-start h-auto p-1 [&>*]:shrink-0">
             <TabsTrigger value="all">Todos</TabsTrigger>
             <TabsTrigger value="open">Em Aberto</TabsTrigger>
             <TabsTrigger value="completed">Concluídos</TabsTrigger>
@@ -576,8 +577,9 @@ function Orders() {
                 className="flex justify-between items-center bg-muted/30 border p-3 rounded-lg"
               >
                 <span className="font-semibold">
-                  {PAYMENT_METHOD_LABELS[p.paymentMethod as TPaymentMethod] ??
-                    p.paymentMethod}
+                  {LEGACY_PAYMENT_METHOD_LABELS[
+                    p.paymentMethod as TLegacyPaymentMethod
+                  ] ?? p.paymentMethod}
                 </span>
                 <span className="font-bold text-primary">
                   {formatCurrency(p.amount)}

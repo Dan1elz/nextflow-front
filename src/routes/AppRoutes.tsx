@@ -7,27 +7,23 @@ import { Login } from "@/pages/Auth/Login";
 import { PrivateRoutes } from "./PrivateRoutes";
 import { PublicRoutes } from "./PublicRoutes";
 import { Home } from "@/pages/Home";
+import DashboardExpiringLotsPage from "@/pages/Dashboard/ExpiringLots";
+import DashboardLowStockPage from "@/pages/Dashboard/LowStock";
+import Profile from "@/pages/Profile";
+import StoresSettingsPage from "@/pages/Settings/Stores";
+import StockPolicySettingsPage from "@/pages/Settings/StockPolicy";
+import ForecastSettingsPage from "@/pages/Settings/ForecastSettings";
+import ForecastHistoryPage from "@/pages/ForecastHistory";
+import ForecastAccuracyPage from "@/pages/ForecastAccuracy";
+import ForecastPromotePage from "@/pages/ForecastPromote";
 import ViewUserPageWrapper from "@/pages/User/View";
-import StatesPageWrapper from "@/pages/States";
-import CitiesPageWrapper from "@/pages/Cities";
-import CountriesPageWrapper from "@/pages/Countries";
-import CreateCountryPageWrapper from "@/pages/Country/Create";
-import EditCountryPageWrapper from "@/pages/Country/Edit";
-import ViewCountryPageWrapper from "@/pages/Country/View";
-import EditCityPageWrapper from "@/pages/City/Edit";
-import CreateCityPageWrapper from "@/pages/City/Create";
-import ViewCityPageWrapper from "@/pages/City/View";
-import ViewStatePageWrapper from "@/pages/State/View";
-import EditStatePageWrapper from "@/pages/State/Edit";
-import CreateStatePageWrapper from "@/pages/State/Create";
 import ClientsPageWrapper from "@/pages/Clients";
 import CreateClientPageWrapper from "@/pages/Client/Create";
 import EditClientPageWrapper from "@/pages/Client/Edit";
 import ViewClientPageWrapper from "@/pages/Client/View";
 import CategoriesPageWrapper from "@/pages/Categories";
-import CreateCategoryPageWrapper from "@/pages/Category/Create";
-import EditCategoryPageWrapper from "@/pages/Category/Edit";
-import ViewCategoryPageWrapper from "@/pages/Category/View";
+import CollectionsPageWrapper from "@/pages/Collections";
+import CalendarEventsPageWrapper from "@/pages/CalendarEvents";
 import ProductsPageWrapper from "@/pages/Products";
 import CreateProductPageWrapper from "@/pages/Product/Create";
 import EditProductPageWrapper from "@/pages/Product/Edit";
@@ -37,16 +33,15 @@ import CreateSupplierPageWrapper from "@/pages/Supplier/Create";
 import EditSupplierPageWrapper from "@/pages/Supplier/Edit";
 import ViewSupplierPageWrapper from "@/pages/Supplier/View";
 import StockMovementsPageWrapper from "@/pages/StockMovements";
-import OrdersPageWrapper from "@/pages/Orders";
-import CreateOrderPageWrapper from "@/pages/Order/Create";
-import EditOrderPageWrapper from "@/pages/Order/Edit";
-import ViewOrderPageWrapper from "@/pages/Order/View";
+import OrdersPendingPage from "@/pages/Order/Pending";
 import PurchaseOrdersPageWrapper from "@/pages/PurchaseOrders";
 import CreatePurchaseOrderPageWrapper from "@/pages/PurchaseOrder/Create";
 import EditPurchaseOrderPageWrapper from "@/pages/PurchaseOrder/Edit";
 import ViewPurchaseOrderPageWrapper from "@/pages/PurchaseOrder/View";
 import ForecastPageWrapper from "@/pages/Forecast";
 import PromotionsPageWrapper from "@/pages/Promotions";
+import QuickSalePage from "@/pages/Sales/Quick";
+import SalesHistoryPageWrapper from "@/pages/Sales/History";
 
 function AppRoutes() {
   return (
@@ -71,6 +66,22 @@ function AppRoutes() {
         }
       >
         <Route path="/" element={<Home />} />
+        <Route path="dashboard/low-stock" element={<DashboardLowStockPage />} />
+        <Route
+          path="dashboard/expiring-lots"
+          element={<DashboardExpiringLotsPage />}
+        />
+        <Route path="profile" element={<Profile />} />
+        <Route
+          path="settings"
+          element={<Navigate to="/settings/stores" replace />}
+        />
+        <Route path="settings/stores" element={<StoresSettingsPage />} />
+        <Route
+          path="settings/stock-policy"
+          element={<StockPolicySettingsPage />}
+        />
+        <Route path="settings/forecast" element={<ForecastSettingsPage />} />
         <Route path="users" element={<UsersPageWrapper />} />
         <Route path="users/create" element={<CreateUserPageWrapper />} />
         <Route path="users/:id/edit" element={<EditUserPageWrapper />} />
@@ -96,33 +107,8 @@ function AppRoutes() {
         />
 
         <Route path="categories" element={<CategoriesPageWrapper />} />
-        <Route
-          path="categories/create"
-          element={<CreateCategoryPageWrapper />}
-        />
-        <Route
-          path="categories/:id/edit"
-          element={<EditCategoryPageWrapper />}
-        />
-        <Route
-          path="categories/:id/view"
-          element={<ViewCategoryPageWrapper />}
-        />
-
-        <Route path="states" element={<StatesPageWrapper />} />
-        <Route path="states/create" element={<CreateStatePageWrapper />} />
-        <Route path="states/:id/edit" element={<EditStatePageWrapper />} />
-        <Route path="states/:id/view" element={<ViewStatePageWrapper />} />
-
-        <Route path="cities" element={<CitiesPageWrapper />} />
-        <Route path="cities/create" element={<CreateCityPageWrapper />} />
-        <Route path="cities/:id/edit" element={<EditCityPageWrapper />} />
-        <Route path="cities/:id/view" element={<ViewCityPageWrapper />} />
-
-        <Route path="countries" element={<CountriesPageWrapper />} />
-        <Route path="countries/create" element={<CreateCountryPageWrapper />} />
-        <Route path="countries/:id/edit" element={<EditCountryPageWrapper />} />
-        <Route path="countries/:id/view" element={<ViewCountryPageWrapper />} />
+        <Route path="collections" element={<CollectionsPageWrapper />} />
+        <Route path="calendar-events" element={<CalendarEventsPageWrapper />} />
 
         <Route path="products" element={<ProductsPageWrapper />} />
         <Route path="products/create" element={<CreateProductPageWrapper />} />
@@ -131,10 +117,10 @@ function AppRoutes() {
 
         <Route path="stock-movements" element={<StockMovementsPageWrapper />} />
 
-        <Route path="orders" element={<OrdersPageWrapper />} />
-        <Route path="orders/create" element={<CreateOrderPageWrapper />} />
-        <Route path="orders/:id/edit" element={<EditOrderPageWrapper />} />
-        <Route path="orders/:id/view" element={<ViewOrderPageWrapper />} />
+        <Route path="sales/quick" element={<QuickSalePage />} />
+        <Route path="sales/history" element={<SalesHistoryPageWrapper />} />
+        {/* Pedidos e orçamentos (F2.5) ainda sem endpoint na API v2: todas as rotas mostram o aviso. */}
+        <Route path="orders/*" element={<OrdersPendingPage />} />
 
         <Route path="purchase-orders" element={<PurchaseOrdersPageWrapper />} />
         <Route
@@ -151,6 +137,9 @@ function AppRoutes() {
         />
 
         <Route path="forecast" element={<ForecastPageWrapper />} />
+        <Route path="forecast/history" element={<ForecastHistoryPage />} />
+        <Route path="forecast/accuracy" element={<ForecastAccuracyPage />} />
+        <Route path="forecast/promote" element={<ForecastPromotePage />} />
         <Route path="promotions" element={<PromotionsPageWrapper />} />
       </Route>
 
